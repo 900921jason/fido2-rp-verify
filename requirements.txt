@@ -1,0 +1,5 @@
+cryptography==51.0.1
+cbor2
+pytest
+fido2  # only for tools/interop.py
+../pq-mini-ca  # pqca, installed non-editable

@@ -1,0 +1,29 @@
+killed    server.py: if cd.get("type") != expected_type:
+killed    server.py: if not isinstance(got, str) or not hmac.compare_digest(got.encode(), _b64url(ch.
+killed    server.py: if cd.get("origin") not in self.origins:
+killed    server.py: if cd.get("crossOrigin") is True and not self.allow_cross_origin:
+killed    server.py: if auth.rp_id_hash != self.rp_id_hash:
+killed    server.py: if not auth.user_present:
+killed    server.py: if ch.user_verification == "required" and not auth.user_verified:
+killed    server.py: if self.clock() > ch.expires:
+killed    server.py: ch = self._challenges.pop(session, None)
+killed    server.py: if alg not in self.algorithms:
+killed    server.py: if cid in self.credentials:
+killed    server.py: if self.require_trusted_attestation and not result.trusted:
+killed    server.py: if ch.allow_credentials and cid not in ch.allow_credentials:
+killed    server.py: if handle is not None and handle != cred.user_id:
+killed    server.py: if auth.backup_eligible != cred.backup_eligible:
+killed    server.py: if (auth.sign_count or cred.sign_count) and auth.sign_count <= cred.sign_count:
+killed    server.py: cose.verify(cred.alg, cred.public_key, response["signature"],
+killed    attestation.py: cose.verify(alg, att_cert.public_key(), sig, signed)
+killed    attestation.py: cose.verify(alg, cred_key, sig, signed)
+killed    attestation.py: if not r.ok:
+killed    attestation.py: _check_cert_requirements(att_cert, auth.credential.aaguid)
+killed    attestation.py: if alg != cred_alg:
+killed    attestation.py: if att_stmt:
+killed    authdata.py: if flags & BS and not flags & BE:
+killed    authdata.py: if buf.tell() != len(raw):
+killed    authdata.py: if id_len > MAX_CREDENTIAL_ID:
+killed    cose.py: _require(n_int.bit_length() >= 2048, "RSA modulus below 2048 bits")
+
+27/27 mutants killed
