@@ -3,7 +3,7 @@
 Server-side (relying party) verification for WebAuthn / FIDO2 passkeys, written from the
 WebAuthn Level 3 registration (§7.1) and authentication (§7.2) steps — with post-quantum
 ML-DSA credentials, and packed attestation chains validated by the RFC 5280 validator from
-the companion project [pq-mini-ca](../pq-mini-ca).
+the companion project [pq-mini-ca](https://github.com/900921jason/pq-mini-ca).
 
 ## Results
 
@@ -72,6 +72,8 @@ The ML-DSA COSE identifiers come from draft-ietf-cose-dilithium and may still ch
 ## Usage
 
 ```bash
+# pq-mini-ca must be cloned next to this repo: requirements.txt installs it from ../pq-mini-ca
+git clone https://github.com/900921jason/pq-mini-ca ../pq-mini-ca
 uv venv -p 3.13 .venv && uv pip install -p .venv -r requirements.txt
 .venv/bin/python -m pytest -q           # 66 tests
 .venv/bin/python tools/mutation_check.py
