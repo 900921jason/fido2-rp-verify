@@ -13,6 +13,9 @@ MUTANTS = [
     ("server.py", "if not auth.user_present:", "if False:"),
     ("server.py", 'if ch.user_verification == "required" and not auth.user_verified:', "if False:"),
     ("server.py", "if self.clock() > ch.expires:", "if False:"),
+    ("server.py", "if self.clock() > old.expires:", "if False:"),
+    ("server.py", "        except Exception as e:", "        except ZeroDivisionError as e:"),
+    ("server.py", "        if buf.read(1):", "        if False:"),
     ("server.py", "ch = self._challenges.pop(session, None)", "ch = self._challenges.get(session)"),
     ("server.py", "if alg not in self.algorithms:", "if False:"),
     ("server.py", "if cid in self.credentials:", "if False:"),
@@ -30,7 +33,8 @@ MUTANTS = [
     ("attestation.py", "        if att_stmt:", "        if False:"),
     ("authdata.py", "    if flags & BS and not flags & BE:", "    if False:"),
     ("authdata.py", "    if buf.tell() != len(raw):", "    if False:"),
-    ("authdata.py", "        if id_len > MAX_CREDENTIAL_ID:", "        if False:"),
+    ("authdata.py", "        if not 1 <= id_len <= MAX_CREDENTIAL_ID:", "        if id_len == 0:"),
+    ("authdata.py", "        if not 1 <= id_len <= MAX_CREDENTIAL_ID:", "        if id_len > MAX_CREDENTIAL_ID:"),
     ("cose.py", '_require(n_int.bit_length() >= 2048, "RSA modulus below 2048 bits")', "pass"),
 ]
 

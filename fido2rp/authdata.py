@@ -69,8 +69,8 @@ def parse(raw: bytes) -> AuthenticatorData:
         if len(head) != 18:
             _fail("attested credential data truncated")
         aaguid, (id_len,) = head[:16], struct.unpack(">H", head[16:])
-        if id_len > MAX_CREDENTIAL_ID:
-            _fail(f"credential ID length {id_len} > {MAX_CREDENTIAL_ID}")
+        if not 1 <= id_len <= MAX_CREDENTIAL_ID:
+            _fail(f"credential ID length {id_len} not in 1..{MAX_CREDENTIAL_ID}")
         cred_id = buf.read(id_len)
         if len(cred_id) != id_len:
             _fail("credential ID truncated")

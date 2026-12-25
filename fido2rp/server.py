@@ -6,8 +6,10 @@ the failed step, so the attack tests can assert *why* a response was refused.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import hmac
+import io
 import json
 import os
 import time
@@ -42,6 +44,20 @@ class _Challenge:
     expires: float
     allow_credentials: list[bytes] = field(default_factory=list)
     user_verification: str = "preferred"
+
+
+def _malformed_is_rejected(finish):
+    """Malformed input makes the parsing libraries raise many kinds of exceptions: wrong types,
+    damaged certificates, endless nesting. To the caller all of them mean "rejected"."""
+    @functools.wraps(finish)
+    def wrapper(*args, **kw):
+        try:
+            return finish(*args, **kw)
+        except VerificationError:
+            raise
+        except Exception as e:
+            raise VerificationError("malformed_response", f"{type(e).__name__}: {e}") from e
+    return wrapper
 
 
 class RelyingParty:
@@ -92,6 +108,9 @@ class RelyingParty:
                 "timeout": int(self.challenge_ttl * 1000)}
 
     def _new_challenge(self, session, ceremony, user_id, allow=None, user_verification="preferred"):
+        for s, old in list(self._challenges.items()):   # ceremonies nobody finished
+            if self.clock() > old.expires:
+                self._challenges.pop(s, None)
         ch = _Challenge(os.urandom(32), ceremony, user_id, self.clock() + self.challenge_ttl,
                         list(allow or []), user_verification)
         self._challenges[session] = ch   # a new ceremony replaces any pending one
@@ -134,15 +153,19 @@ class RelyingParty:
             raise VerificationError("user_not_verified")
 
     # ------------------------------------------------------------------ registration
+    @_malformed_is_rejected
     def finish_registration(self, session: str, response: dict) -> Credential:
         ch = self._take_challenge(session, "create")
         client_data_json = response["clientDataJSON"]
         self._client_data(client_data_json, "webauthn.create", ch)
         cdh = hashlib.sha256(client_data_json).digest()
+        buf = io.BytesIO(response["attestationObject"])
         try:
-            att = cbor2.loads(response["attestationObject"])
+            att = cbor2.CBORDecoder(buf).decode()
         except (cbor2.CBORDecodeError, ValueError, EOFError) as e:
             raise VerificationError("bad_attestation_object", str(e)) from e
+        if buf.read(1):
+            raise VerificationError("bad_attestation_object", "trailing bytes")
         if not isinstance(att, dict) or not {"fmt", "attStmt", "authData"} <= set(att):
             raise VerificationError("bad_attestation_object", "missing fmt/attStmt/authData")
         auth = authdata.parse(att["authData"])
@@ -167,6 +190,7 @@ class RelyingParty:
         return cred
 
     # ------------------------------------------------------------------ authentication
+    @_malformed_is_rejected
     def finish_authentication(self, session: str, response: dict) -> Credential:
         ch = self._take_challenge(session, "get")
         cid = response["rawId"]

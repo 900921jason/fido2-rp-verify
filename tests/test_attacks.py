@@ -1,5 +1,6 @@
 """Each test is an attack or a malformed response; each must be refused with the right code."""
 import hashlib
+import json
 import struct
 
 import cbor2
@@ -26,6 +27,11 @@ def edit_att(resp, **changes):
         att[k] = v(att[k]) if callable(v) else v
     resp["attestationObject"] = cbor2.dumps(att)
     return resp
+
+
+def edit_client_data(resp, **changes):
+    data = {**json.loads(resp["clientDataJSON"]), **changes}
+    return {**resp, "clientDataJSON": json.dumps(data).encode()}
 
 
 def flip(b: bytes, i: int, mask: int = 1) -> bytes:
@@ -173,6 +179,55 @@ class TestRegistration:
         rejects("untrusted_attestation", strict.finish_registration, "s",
                 SoftAuthenticator(cose.ES256, attestation="self").create(opts, ORIGIN))
 
+    @pytest.mark.parametrize("change", [
+        lambda r: edit_client_data(r, origin=[]),
+        lambda r: edit_client_data(r, challenge="\ud800"),
+        lambda r: {**r, "clientDataJSON": b"[" * 200_000},
+        lambda r: {**r, "clientDataJSON": None},
+        lambda r: {k: v for k, v in r.items() if k != "attestationObject"},
+        lambda r: edit_att(r, fmt="packed", attStmt={1: 1, "z": 2}),
+        lambda r: edit_att(r, authData=lambda a: a[:55 + 32] + cbor2.dumps({1: 2, 3: [-7]})),
+    ], ids=["origin is a list", "challenge is not text", "JSON nested too deep",
+            "client data missing", "attestation missing", "statement keys of mixed types",
+            "algorithm is a list"])
+    def test_malformed_response(self, rp, none_auth, change):
+        """Input of the wrong shape is a rejection, not an exception the caller does not expect."""
+        opts = rp.start_registration("s", b"u", "u")
+        rejects("malformed_response", rp.finish_registration, "s", change(none_auth.create(opts, ORIGIN)))
+
+    @pytest.mark.filterwarnings("ignore")   # the library warns about some damaged fields
+    @pytest.mark.parametrize("mask", [0x01, 0x20, 0xff])
+    def test_damaged_attestation_certificate(self, rp, vendor_pki, mask):
+        """Whichever byte of the certificate is damaged, registration ends in a rejection."""
+        cert, sub = vendor_pki["chain"]
+        auth = SoftAuthenticator(cose.ES256, aaguid=AAGUID, attestation="basic", att_key=vendor_pki["key"])
+        # One byte does not matter: the "unused bits" count in front of the signature. It is not
+        # covered by the signature, and the cryptography library ignores it (OpenSSL refuses it).
+        unused_bits = len(cert) - len(vendor_pki["cert"].signature) - 1
+        for i in set(range(len(cert))) - {unused_bits}:
+            auth.att_chain = [flip(cert, i, mask), sub]
+            with pytest.raises(VerificationError):
+                register(rp, auth)
+
+    def test_trailing_bytes_after_attestation_object(self, rp, none_auth):
+        opts = rp.start_registration("s", b"u", "u")
+        resp = none_auth.create(opts, ORIGIN)
+        resp["attestationObject"] += b"\x00"
+        rejects("bad_attestation_object", rp.finish_registration, "s", resp)
+
+    def test_empty_credential_id(self, rp, none_auth):
+        opts = rp.start_registration("s", b"u", "u")
+        resp = edit_att(none_auth.create(opts, ORIGIN),
+                        authData=lambda a: a[:53] + b"\x00\x00" + a[55 + 32:])
+        rejects("bad_authenticator_data", rp.finish_registration, "s", resp)
+
+    def test_unfinished_ceremonies_do_not_pile_up(self, rp, clock):
+        for i in range(100):
+            rp.start_registration(f"abandoned-{i}", b"u", "u")
+        clock.t += 301
+        rp.start_registration("s", b"u", "u")
+        assert list(rp._challenges) == ["s"]
+
     def test_credential_id_hijack(self, rp):
         """An attacker registers the victim's credential ID to their own account."""
         victim = SoftAuthenticator(cose.ES256, attestation="none")
@@ -292,6 +347,14 @@ class TestAuthentication:
         stranger.create(rp.start_registration("x", b"z", "z"), ORIGIN)   # never submitted
         opts = rp.start_authentication("s")
         rejects("unknown_credential", rp.finish_authentication, "s", stranger.get(opts, ORIGIN))
+
+    @pytest.mark.parametrize("field", ["rawId", "clientDataJSON", "authenticatorData", "signature"])
+    def test_malformed_response(self, rp, enrolled, field):
+        auth, _ = enrolled
+        opts = rp.start_authentication("s")
+        resp = auth.get(opts, ORIGIN)
+        del resp[field]
+        rejects("malformed_response", rp.finish_authentication, "s", resp)
 
     def test_create_response_at_get_endpoint(self, rp, enrolled):
         auth, _ = enrolled
